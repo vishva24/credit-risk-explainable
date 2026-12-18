@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# Kaggle competition data and anything trained on it: check the competition rules before sharing
+data/
+models/
+mlruns/
+mlflow.db
+mlartifacts/
+.ipynb_checkpoints/
