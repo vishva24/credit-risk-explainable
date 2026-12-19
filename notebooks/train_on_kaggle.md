@@ -40,7 +40,8 @@ print(f"pip install interpret-core=={interpret.__version__} scikit-learn=={sklea
 python -m credit_risk.train --from-model models/credit_ebm_v2.joblib --register
 ```
 
-7. Compare v1 and v2 on the validation weeks:
+7. Compare v1 and v2 on the validation weeks. The 95% ranges need `applications.parquet` (output of notebook 1) in
+   `data/`; only the rows and columns needed are loaded. Without it, only the stored metrics are shown:
 
 ```bash
 python scripts/compare_versions.py

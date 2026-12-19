@@ -1,91 +1,90 @@
-# Explainable credit risk: what does an explainable model cost?
+# Explainable credit risk
 
-> **Headline (fill in from notebook 3):** On later, unseen weeks, a fully explainable model (EBM, 30 features) ranked
-> customers almost as well as LightGBM and gave up about 0.6% of profit.
+How much profit does a lender give up by using a credit model it can fully explain?
 
-<!-- TODO: add 2-3 charts from the notebooks to docs/ and show them here -->
+**Answer:** about 0.6%. On unseen weeks, an explainable boosting machine (EBM) with 30 features ranked applicants
+almost as well as LightGBM and earned 0.05 percentage points less profit.
 
-## The question
-A lender can use a black-box model or one it can fully explain to customers and regulators. How much profit does
-explainability cost? Data: Kaggle *Home Credit – Credit Risk Model Stability*, a 20% sample stratified by week,
-split by time into train, early stopping, validation and a test set used once.
+## Final test
 
-## Results
-<!-- TODO: final test table from notebook 3 -->
+Newest 20% of weeks, used once after all choices were fixed. Default rate: 2.17%.
 
-| Model | Test AUC | Profit % | Cost vs LightGBM |
-| --- | --- | --- | --- |
-| EBM, 30 features | TODO | TODO | TODO |
-| LightGBM, all features | TODO | TODO | – |
+| Model | AUC | PR-AUC | Approved | Default rate of approved | Profit % |
+| --- | --- | --- | --- | --- | --- |
+| Approve everybody | – | – | 100% | 2.17% | 8.20 |
+| EBM, 30 features | 0.784 | 0.091 | 98.0% | 1.92% | 8.25 |
+| LightGBM, all features | 0.807 | 0.108 | 96.7% | 1.74% | 8.31 |
 
-## What I found
-- <!-- TODO: district feature removed: better and fairer -->
-- <!-- TODO: fairness and calibration by group -->
-- <!-- TODO: default rate halved in the test weeks; monitoring and recalibration (notebook 4) -->
+Cost of the EBM: 0.050 points of profit (95% range −0.006 to +0.104).
 
-## Finding: features that stopped being collected
-Monitoring showed that two of the 30 features in the first model (v1) are not collected all the time:
+## Findings
 
-| Feature | Meaning | What happened |
-| --- | --- | --- |
-| `pmtssum_45A` | Total tax deductions | About 22% missing in weeks 0-39, 100% missing from week 40 |
-| `requesttype_4525192L` | Tax authority request type | Empty in weeks 0-29, filled in weeks 35-64, empty again from about week 67 |
+- **Removing the top feature improved the model.** The customer's district ranked first by gain, but validation AUC
+  rose from 0.794 to 0.802 without it. It was also a fairness risk, so it was removed.
+- **Sensitive inputs cost nothing measurable.** Age, sex, income type and marital status are not model inputs.
+  Removing the last two lowered AUC from 0.802 to 0.795 with no measurable change in profit.
+- **Equal treatment is not equal accuracy.** Women and men were approved at the same rate (98.0%), but the model
+  predicted 2.79% risk for women against 1.86% actual, and 2.87% for men against 2.74% actual.
+- **EBM reasons are more stable.** Retrained with different seeds, the EBM kept 2.91 of a rejected applicant's top 3
+  reasons; LightGBM with SHAP kept 2.73.
+- **85% of test applications need no human review.** Auto-approved applicants defaulted 2% of the time or less
+  overall, but 2.71% for applicants under 30.
+- **A data source stopped arriving.** From week 64 the default rate fell from about 5% to 2%, and tax-authority
+  features stopped arriving. The model used three of them. With an 8-week delay before outcomes are known, the
+  calibration alert fired in week 81.
+- **Version 2 drops inputs whose availability changed.** On validation weeks it matches v1's AUC, automates 1.9
+  points more (95% range +1.6 to +2.3) and earns 0.11 points less (−0.20 to −0.02). v1 remains the tested model.
 
-**Why the ranking was fooled.** Training runs to about week 50, so `pmtssum_45A` was already gone before training ended.
-Features are ranked by mean absolute SHAP value on the early-stopping weeks that follow. There every applicant had the
-value "missing", which the model scores differently from the training average. So everyone got the same large effect and
-the feature looked important, although it could no longer tell two applicants apart.
+## Method
 
-**What v2 changes.** Before ranking, `--version v2` compares the share of missing values in the training and
-early-stopping weeks. It drops a feature if at least 95% is missing in the early-stopping weeks, or if the share moved by
-30 percentage points or more in either direction. Both limits are assumptions, set in `config.py`. The report is saved
-next to the model. v1 is kept unchanged, and the two are compared on the validation weeks only
-(`scripts/compare_versions.py`), because the test weeks were already used once for v1.
+- **Data:** Kaggle [Home Credit – Credit Risk Model Stability](https://www.kaggle.com/competitions/home-credit-credit-risk-model-stability),
+  20% of applications sampled within each of 92 weeks.
+- **Split by time:** train (first 55% of weeks), early stopping (10%), validation (15%), test (20%).
+- **Models:** logistic regression, EBM (30 features, no interactions) and LightGBM.
+- **Decision:** approve if predicted risk < margin / (margin + loss) = 14.3%, assuming a 10% margin and a 60% loss.
+  For automation, auto-approve while auto-approved applicants default ≤ 2%, and auto-reject while auto-rejected
+  applicants default ≥ 25%. Everything in between goes to review.
+- **Uncertainty:** paired bootstrap, 1,000 resamples.
+- **Monitoring:** weekly PSI on inputs and scores, and predicted vs actual defaults on weeks with known outcomes.
 
-**What v2 cannot catch.** The check sees only training and early-stopping weeks. That is enough for `pmtssum_45A`, but it
-cannot see that `requesttype_4525192L` disappeared around week 67, after go-live. The check may still drop it for another
-reason: it was 62% missing in training, and *appearing* also counts as a change. The saved report shows whether it did.
-Either way, only live monitoring can catch a feature that disappears later. The rule: run `availability_report` (in
-`monitoring.py`) on the training weeks against each new period, and raise an alert when a feature's missing share jumps
-by 30 points or more. For `requesttype_4525192L`, going from 62% to 100% missing would have triggered it.
+## Repository
 
-## How it runs
-| Part | File |
+| Path | Contents |
 | --- | --- |
-| Training + MLflow tracking | `src/credit_risk/train.py` |
-| Compare v1 and v2 (validation weeks) | `scripts/compare_versions.py` |
-| Scoring API (FastAPI) | `src/credit_risk/api.py` |
-| Interactive demo (Streamlit) | `app/streamlit_app.py` |
-| Tests + CI | `tests/`, `.github/workflows/ci.yml` |
+| `notebooks/` | 01 data and baseline · 02 EBM and profit · 03 fairness and final test · 04 automation and monitoring |
+| `src/credit_risk/` | data loading, feature ranking, availability check, model, decisions, monitoring, training |
+| `src/credit_risk/api.py` | FastAPI: `/health`, `/features`, `/score` |
+| `app/streamlit_app.py` | Demo: change an applicant, see the decision and its reasons |
+| `scripts/compare_versions.py` | v1 vs v2 on validation weeks, with bootstrap ranges |
+| `tests/` | Unit and API tests on synthetic data |
+
+## Usage
 
 ```bash
 pip install -e ".[all]"
-python -m credit_risk.train --data data/applications.parquet --register   # file made by notebook 1
-python -m credit_risk.train --data data/applications.parquet --version v2   # with the availability check
-python scripts/compare_versions.py                                         # needs both model files
-mlflow ui --backend-store-uri sqlite:///mlflow.db                          # http://127.0.0.1:5000
 pytest
-uvicorn credit_risk.api:app --reload                            # http://127.0.0.1:8000/docs
-streamlit run app/streamlit_app.py
 ```
 
-### Low on RAM? Train on Kaggle
-Feature ranking loads about 200 columns. On a small laptop, run training in a Kaggle notebook (see
-`notebooks/train_on_kaggle.md`), download the model into `models/`, then log it locally:
+Train on Kaggle (see `notebooks/train_on_kaggle.md`), download the model to `models/`, then:
 
 ```bash
-python -m credit_risk.train --from-model models/credit_ebm.joblib --register      # v1
-python -m credit_risk.train --from-model models/credit_ebm_v2.joblib --register   # v2
+python -m credit_risk.train --from-model models/credit_ebm.joblib --register   # log to MLflow
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+uvicorn credit_risk.api:app --reload                                         # http://127.0.0.1:8000/docs
+streamlit run app/streamlit_app.py
+python scripts/compare_versions.py --data data/applications.parquet
 ```
 
-Set `MODEL_PATH=models/credit_ebm_v2.joblib` to use v2 in the API and the demo; the default is v1.
-
 ## Limits
-- Only loans with a known outcome are in the data; earlier rejected applicants may behave differently.
-- Profit is simplified (no interest over time, fees or partial repayment); margin and loss are assumptions.
-- <!-- TODO: label delay assumption in monitoring -->
 
-## How I used AI agents
-<!-- TODO: what you used them for, and where they failed and your checks caught it -->
+- Only loans with a known outcome are in the data. Applicants rejected in the past may behave differently.
+- Profit ignores interest over time, fees and partial repayment. Margin and loss are assumptions.
+- The 8-week outcome delay is an assumption; real defaults often take longer to appear.
+- Results come from a 20% sample.
 
-The Kaggle data and models trained on it are not in this repository; see the competition rules.
+## Use of AI tools
+
+Code and notebooks were written with Claude and Claude Code. I set the project question, ran the experiments,
+reviewed the code and results, and made the modelling decisions.
+
+Kaggle data and models trained on it are not included, in line with the competition rules.

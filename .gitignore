@@ -10,3 +10,5 @@ mlruns/
 mlflow.db
 mlartifacts/
 .ipynb_checkpoints/
+# Code bundle uploaded to Kaggle
+credit-risk-code.zip
