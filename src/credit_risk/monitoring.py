@@ -1,4 +1,4 @@
-"""Drift checks that need no outcomes (PSI) and a calibration check that does."""
+"""Drift checks that need no outcomes (PSI, missing values) and a calibration check that does."""
 
 import numpy as np
 import pandas as pd
@@ -28,6 +28,15 @@ def psi(reference_ids, current_ids, n_bins: int) -> float:
     a = np.clip(np.bincount(reference_ids, minlength=n_bins) / len(reference_ids), 1e-4, None)
     b = np.clip(np.bincount(current_ids, minlength=n_bins) / len(current_ids), 1e-4, None)
     return float(np.sum((b - a) * np.log(b / a)))
+
+
+def availability_report(reference: pd.DataFrame, current: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """Share of missing values per feature in both periods. A positive change means more is missing now."""
+    report = pd.DataFrame(
+        {"missing_reference": reference[cols].isna().mean(), "missing_current": current[cols].isna().mean()}
+    )
+    report["change"] = report["missing_current"] - report["missing_reference"]
+    return report.rename_axis("feature")
 
 
 def calibration_ratio(p, y) -> float:

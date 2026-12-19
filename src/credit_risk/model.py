@@ -41,9 +41,12 @@ class CreditModel:
     metrics: dict = field(default_factory=dict)
     versions: dict = field(default_factory=dict)
     modes: dict[str, str] = field(default_factory=dict)  # most common training categories, also for the demo
+    version: str = "v1"
+    dropped: dict[str, dict[str, float]] = field(default_factory=dict)  # v2: missing shares of dropped features
 
     def __setstate__(self, state: dict) -> None:
-        self.__dict__.update({"modes": {}, **state})  # model files saved before `modes` existed
+        # defaults for model files saved before these fields existed
+        self.__dict__.update({"modes": {}, "version": "v1", "dropped": {}, **state})
 
     def frame(self, records: list[dict]) -> pd.DataFrame:
         """Records with any subset of features. Missing numbers stay empty; unknown categories become 'missing'."""

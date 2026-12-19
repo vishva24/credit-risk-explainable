@@ -12,6 +12,15 @@ CUTOFF = MARGIN / (MARGIN + LOSS)  # approve if predicted risk is below this
 TARGET_APPROVE = 0.02  # auto-approved customers may default at most this often
 TARGET_REJECT = 0.25  # auto-rejected customers must default at least this often
 
+# Availability check, used by model v2 (assumptions)
+MAX_MISSING_RECENT = 0.95  # drop a feature if at least this share is missing in the early-stopping weeks
+MAX_MISSING_CHANGE = 0.30  # drop a feature if its missing share moved this much, up or down, since the training weeks
+
+MODEL_PATHS = {"v1": "models/credit_ebm.joblib", "v2": "models/credit_ebm_v2.joblib"}
+
+# Features found 100% missing from this week onwards, still before training ended. The demo starts these as unknown.
+NOT_COLLECTED_AFTER = {"pmtssum_45A": 40}
+
 AMOUNT = "credamount_770A"
 SENSITIVE = ("incometype", "marit", "familystate", "previouscontdistrict")  # never used as model input
 META = ["case_id", "date_decision", "MONTH", "WEEK_NUM", "target", "split"]

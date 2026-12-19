@@ -48,7 +48,7 @@ class Score(BaseModel):
 @app.get("/health")
 def health() -> dict:
     m = get_model()
-    return {"status": "ok", "features": len(m.features), "versions": m.versions}
+    return {"status": "ok", "version": m.version, "features": len(m.features), "versions": m.versions}
 
 
 @app.get("/features")

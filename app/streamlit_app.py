@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from credit_risk.config import UNCLEAR, label  # noqa: E402
+from credit_risk.config import NOT_COLLECTED_AFTER, UNCLEAR, label  # noqa: E402
 from credit_risk.model import CreditModel  # noqa: E402
 
 MODEL_PATH = os.getenv("MODEL_PATH", "models/credit_ebm.joblib")
@@ -46,6 +46,7 @@ m = load()
 
 st.title("Should we approve this loan, and why?")
 st.caption("A fully explainable model (EBM). Every reason shown is an exact part of the score, not an estimate.")
+st.caption(f"Model version: {m.version} ({Path(MODEL_PATH).name})")
 
 order = np.argsort(m.ebm.term_importances())[::-1]
 readable = [c for c in m.features if c not in UNCLEAR and not any(is_code(v) for v in m.categories.get(c, []))]
@@ -58,14 +59,18 @@ with st.sidebar:
         code = f"Original code: `{c}`"
         if c in m.categorical:
             options = ["missing"] + m.categories[c]
-            start = options.index(m.modes.get(c, "missing"))
+            start = 0 if c in NOT_COLLECTED_AFTER else options.index(m.modes.get(c, "missing"))
             record[c] = st.selectbox(label(c), options, index=start, format_func=show, help=code)
         else:
-            unknown = st.checkbox(f"{label(c)}: unknown", key=f"na_{c}", help=code)
+            unknown = st.checkbox(f"{label(c)}: unknown", value=c in NOT_COLLECTED_AFTER, key=f"na_{c}", help=code)
             start = float(m.defaults.get(c, 0.0) or 0.0)
             record[c] = None if unknown else st.number_input(label(c), value=start, help=code)
+        if c in NOT_COLLECTED_AFTER:
+            st.caption(f"Not collected after week {NOT_COLLECTED_AFTER[c]}; the model treats it as missing.")
 for c in m.features:
-    if c not in record:
+    if c in NOT_COLLECTED_AFTER:
+        record.setdefault(c, None)
+    elif c not in record:
         record[c] = m.modes.get(c) if c in m.categorical else m.defaults.get(c)
 
 risk = float(m.predict([record])[0])

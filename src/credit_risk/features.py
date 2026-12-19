@@ -4,8 +4,9 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from .config import SEED, SENSITIVE
+from .config import MAX_MISSING_CHANGE, MAX_MISSING_RECENT, SEED, SENSITIVE
 from .data import Dataset
+from .monitoring import availability_report
 
 
 def prepare(d: pd.DataFrame, cols: list[str], categorical: list[str]) -> pd.DataFrame:
@@ -44,9 +45,18 @@ def is_sensitive(col: str) -> bool:
     return any(s in col.lower() for s in SENSITIVE)
 
 
-def rank_features(ds: Dataset) -> list[str]:
+def check_availability(ds: Dataset) -> pd.DataFrame:
+    """Availability report with a 'dropped' column. Uses only train and early weeks, never valid or test."""
+    report = availability_report(ds.parts["train"], ds.parts["early"], ds.features)
+    gone = report["missing_current"] >= MAX_MISSING_RECENT
+    report["dropped"] = gone | (report["change"].abs() >= MAX_MISSING_CHANGE)
+    return report
+
+
+def rank_features(ds: Dataset, cols: list[str] | None = None) -> list[str]:
     """Rank by mean absolute SHAP value on the early-stopping weeks, so memorised features don't look good."""
-    model = fit_lightgbm(ds, ds.features)
-    contrib = np.asarray(model.predict_proba(ds.parts["early"][ds.features], pred_contrib=True))[:, :-1]
-    ranked = pd.Series(np.abs(contrib).mean(axis=0), index=ds.features).sort_values(ascending=False)
+    cols = ds.features if cols is None else cols
+    model = fit_lightgbm(ds, cols)
+    contrib = np.asarray(model.predict_proba(ds.parts["early"][cols], pred_contrib=True))[:, :-1]
+    ranked = pd.Series(np.abs(contrib).mean(axis=0), index=cols).sort_values(ascending=False)
     return [c for c in ranked.index if not is_sensitive(c)]

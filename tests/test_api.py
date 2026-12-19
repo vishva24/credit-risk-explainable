@@ -9,7 +9,9 @@ def test_score_endpoint(model_path, monkeypatch):
 
     api.get_model.cache_clear()
     client = TestClient(api.app)
-    assert client.get("/health").json()["status"] == "ok"
+    health = client.get("/health").json()
+    assert health["status"] == "ok"
+    assert health["version"] == "v1"
     feature = client.get("/features").json()["features"][0]
     r = client.post("/score", json={"features": {feature: 1.0, "unknown_field": 3}})
     assert r.status_code == 200
